@@ -37,12 +37,15 @@ app.get("/api/menu", (req, res) => {
 });
 
 // Buat pesanan baru
-// Body: { nama_pembeli, items: [{ id, jumlah }], total }
+// Body: { nama_pembeli, items: [{ id, jumlah }], mahasiswa, total }
 app.post("/api/pesanan", (req, res) => {
-  const { nama_pembeli, items, total } = req.body || {};
+  const { nama_pembeli, items, mahasiswa = false, total } = req.body || {};
 
   if (!nama_pembeli || !String(nama_pembeli).trim()) {
     return res.status(400).json({ error: "Nama pembeli wajib diisi." });
+  }
+  if (typeof mahasiswa !== "boolean") {
+    return res.status(400).json({ error: "Status mahasiswa harus bernilai true atau false." });
   }
   if (!Array.isArray(items) || items.length === 0) {
     return res.status(400).json({ error: "Keranjang masih kosong." });
@@ -53,7 +56,7 @@ app.post("/api/pesanan", (req, res) => {
     }
   }
 
-  const rincian = hitungRincian(items);
+  const rincian = hitungRincian(items, mahasiswa);
 
   // Keamanan: total dari browser harus sama dengan hitungan server.
   if (Number(total) !== rincian.total) {
@@ -65,6 +68,7 @@ app.post("/api/pesanan", (req, res) => {
   const pesanan = {
     id: daftarPesanan.length + 1,
     nama_pembeli: String(nama_pembeli).trim(),
+    mahasiswa,
     items: items.map((i) => {
       const menu = cariMenu(i.id);
       return { id: menu.id, nama: menu.nama, harga: menu.harga, jumlah: i.jumlah };
@@ -87,13 +91,14 @@ app.get("/api/pesanan/:id", (req, res) => {
 // Laporan penjualan untuk penjual
 app.get("/api/laporan", (req, res) => {
   let pendapatan = 0;
+  let total_diskon = 0;
   let total_pajak = 0;
   const terjual = {};
 
   for (const p of daftarPesanan) {
-    const rincian = hitungRincian(p.items);
-    pendapatan += rincian.total;
-    total_pajak += rincian.pajak;
+    pendapatan += p.total;
+    total_diskon += p.diskon;
+    total_pajak += p.pajak;
     for (const i of p.items) {
       terjual[i.nama] = (terjual[i.nama] || 0) + i.jumlah;
     }
@@ -102,6 +107,7 @@ app.get("/api/laporan", (req, res) => {
   res.json({
     jumlah_pesanan: daftarPesanan.length,
     pendapatan,
+    total_diskon,
     total_pajak,
     terjual,
   });
